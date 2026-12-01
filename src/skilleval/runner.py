@@ -13,7 +13,7 @@ from typing import Callable
 
 from .grading import grade
 from .placebo import build_placebo
-from .providers import Provider
+from .providers import FatalProviderError, Provider
 from .skill import EvalCase, Skill, slug
 
 BASE_SYSTEM = "You are a helpful assistant. Answer the user's request directly and concretely."
@@ -75,9 +75,23 @@ def _contexts(cfg: RunConfig) -> dict[str, str | None]:
     return ctx
 
 
+_dead: dict[str, str] = {}
+
+
+def _call(model: Provider, system: str, prompt: str):
+    """Call a model unless an earlier call already hit an auth/billing error."""
+    if model.spec in _dead:
+        raise RuntimeError(f"skipped: {_dead[model.spec]}")
+    try:
+        return model.complete(system, prompt)
+    except FatalProviderError as exc:
+        _dead[model.spec] = str(exc)[:160]
+        raise
+
+
 def _one_run(cfg: RunConfig, model: Provider, case: EvalCase, arm: str, ctx: str | None, out: Path) -> dict:
     try:
-        comp = model.complete(system_prompt(ctx), case.prompt)
+        comp = _call(model, system_prompt(ctx), case.prompt)
         text, tokens, ms, error = comp.text, comp.total_tokens, comp.duration_ms, None
     except Exception as exc:
         text, tokens, ms, error = "", 0, 0, str(exc)
@@ -110,7 +124,7 @@ def _one_selection(model: Provider, case: EvalCase, catalog: list[Skill], seed: 
     menu = "\n".join(f"- {s.name}: {s.description}" for s in order)
     names = {s.name.lower(): s.name for s in catalog}
     try:
-        reply = model.complete("", CATALOG_PROMPT.format(prompt=case.prompt, menu=menu)).text
+        reply = _call(model, "", CATALOG_PROMPT.format(prompt=case.prompt, menu=menu)).text
         error = None
     except Exception as exc:
         reply, error = "", str(exc)
@@ -199,6 +213,7 @@ def aggregate(cfg: RunConfig, runs: list[dict], selections: list[dict]) -> dict:
 
 
 def run(cfg: RunConfig, workspace: Path, progress: Callable[[str], None] = lambda _: None) -> tuple[Path, dict]:
+    _dead.clear()
     iteration = next_iteration(Path(workspace))
     ctx = _contexts(cfg)
     catalog = list(cfg.catalog)

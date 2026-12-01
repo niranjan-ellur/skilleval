@@ -33,6 +33,10 @@ class Completion:
     duration_ms: int
 
 
+class FatalProviderError(RuntimeError):
+    """Auth or billing failure: retrying other calls on this model is pointless."""
+
+
 class Provider:
     spec: str
 
@@ -78,7 +82,8 @@ class OpenAICompatible(Provider):
                     time.sleep(min(wait, 60))
                     continue
                 body = exc.read().decode(errors="replace")[:300]
-                raise RuntimeError(f"{self.spec}: HTTP {exc.code}: {body}") from exc
+                err = FatalProviderError if exc.code in (401, 402, 403) else RuntimeError
+                raise err(f"{self.spec}: HTTP {exc.code}: {body}") from exc
         if "choices" not in data:
             raise RuntimeError(f"{self.spec}: unexpected response: {json.dumps(data)[:200]}")
         text = data["choices"][0]["message"].get("content") or ""

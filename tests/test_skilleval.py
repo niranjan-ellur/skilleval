@@ -135,3 +135,20 @@ def test_all_calls_failing_exits_nonzero(tmp_path, monkeypatch):
     rc = main(["run", str(SKILL), "-m", "broken:x", "--workspace", str(tmp_path), "-q"])
     assert rc == 1
     assert "failed" in (tmp_path / "iteration-1" / "report.md").read_text()
+
+
+def test_billing_error_stops_further_calls(tmp_path):
+    from skilleval.providers import FatalProviderError
+
+    class NoCredits(Provider):
+        spec = "nocredits:x"
+        calls = 0
+
+        def complete(self, system, prompt):
+            NoCredits.calls += 1
+            raise FatalProviderError("HTTP 402: Purchase pre-paid credits")
+
+    skill = load_skill(SKILL)
+    cfg = RunConfig(skill=skill, evals=load_evals(skill), models=[NoCredits()], trials=2, jobs=1)
+    run(cfg, tmp_path)
+    assert NoCredits.calls == 1
