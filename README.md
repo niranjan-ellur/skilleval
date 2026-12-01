@@ -31,22 +31,18 @@ skilleval run examples/skills/acme-deploy \
 
 Real run on Gemini (5 evals × 2 trials, judge `gemini-3.1-flash-lite`, Dec 2026):
 
-```
 | Model | without_skill | with_skill | placebo | Δ vs no skill | Δ vs placebo | Catalog pick | Verdict |
 |---|---|---|---|---|---|---|---|
 | `gemini:gemini-3.5-flash` | 50% | 100% | 67% | +50 pts | +33 pts | 100% | skill content helps |
 | `gemini:gemini-3.1-flash-lite` | 25% | 100% | 0% | +75 pts | +100 pts | 100% | skill content helps; model is distracted by irrelevant context |
-```
 
 On `gemini-3.5-flash` the skill also halved mean tokens per run (1060 → 526): the model stopped hedging and answered with the convention.
 
 Output of the offline demo:
 
-```
 | Model | without_skill | with_skill | placebo | Δ vs no skill | Δ vs placebo | Catalog pick | Verdict |
 |---|---|---|---|---|---|---|---|
 | `mock:lexical` | 0% | 40% | 0% | +40 pts | +40 pts | 100% | skill content helps |
-```
 
 Each run also writes `report.md` (paste it into a PR) and `report.html`.
 
