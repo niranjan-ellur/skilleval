@@ -21,8 +21,8 @@ def _split(v: str) -> list[str]:
 def cmd_run(a: argparse.Namespace) -> int:
     skill = load_skill(a.skill)
     evals = load_evals(skill, a.evals)
-    models = [get_provider(m, a.temperature, a.max_tokens) for m in _split(a.models)]
-    judge = get_provider(a.judge, 0.0, 1024) if a.judge else None
+    models = [get_provider(m, a.temperature, a.max_tokens, a.timeout) for m in _split(a.models)]
+    judge = get_provider(a.judge, 0.0, 2048, a.timeout) if a.judge else None
     cfg = RunConfig(
         skill=skill,
         evals=evals,
@@ -95,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--jobs", type=int, default=4, help="parallel requests (default 4)")
     r.add_argument("--temperature", type=float, default=None)
     r.add_argument("--max-tokens", type=int, default=1024)
+    r.add_argument("--timeout", type=float, default=180, help="seconds per model call (default 180)")
     r.add_argument("--fail-under", type=float, default=None,
                    help="exit 1 if with_skill - without_skill pass rate is below this for any model (e.g. 0.0)")
     r.add_argument("-q", "--quiet", action="store_true")

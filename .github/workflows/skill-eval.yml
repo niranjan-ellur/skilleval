@@ -37,8 +37,8 @@ jobs:
             curl -s -H "Authorization: Bearer $GEMINI_API_KEY" \
               https://generativelanguage.googleapis.com/v1beta/openai/models \
               | python3 -c "import json,sys; d=json.load(sys.stdin); print('\n'.join(sorted(m['id'] for m in d.get('data', []))) or d)" || true
-            echo "models=gemini:gemini-3.8-flash,gemini:gemini-3.1-flash-lite" >> "$GITHUB_OUTPUT"
-            echo "judge=gemini:gemini-3.8-flash" >> "$GITHUB_OUTPUT"
+            echo "models=gemini:gemini-3.5-flash,gemini:gemini-3.1-flash-lite" >> "$GITHUB_OUTPUT"
+            echo "judge=gemini:gemini-3.1-flash-lite" >> "$GITHUB_OUTPUT"
           elif [ -n "$HF_TOKEN" ]; then
             echo "models=hf:meta-llama/Llama-3.1-8B-Instruct,hf:openai/gpt-oss-20b" >> "$GITHUB_OUTPUT"
             echo "judge=hf:meta-llama/Llama-3.3-70B-Instruct" >> "$GITHUB_OUTPUT"

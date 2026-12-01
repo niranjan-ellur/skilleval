@@ -48,9 +48,11 @@ class Provider:
 
 class OpenAICompatible(Provider):
     def __init__(self, spec: str, base_url: str, model: str, api_key: str | None,
-                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 4):
+                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 4,
+                 timeout: float = 180):
         self.spec, self.base_url, self.model = spec, base_url.rstrip("/"), model
         self.api_key, self.temperature, self.max_tokens, self.retries = api_key, temperature, max_tokens, retries
+        self.timeout = timeout
 
     def complete(self, system: str, prompt: str) -> Completion:
         messages = ([{"role": "system", "content": system}] if system else []) + [
@@ -69,7 +71,7 @@ class OpenAICompatible(Provider):
         start = time.monotonic()
         for attempt in range(self.retries + 1):
             try:
-                with urllib.request.urlopen(req, timeout=120) as resp:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     raw = resp.read()
                     status = resp.status
                 try:
@@ -144,7 +146,8 @@ class MockLexical(Provider):
         return best
 
 
-def get_provider(spec: str, temperature: float | None = None, max_tokens: int = 1024) -> Provider:
+def get_provider(spec: str, temperature: float | None = None, max_tokens: int = 1024,
+                 timeout: float = 180) -> Provider:
     kind, sep, model = spec.partition(":")
     if not sep or not model:
         raise ValueError(f"bad model spec {spec!r}; expected provider:model, e.g. hf:meta-llama/Llama-3.1-8B-Instruct")
@@ -154,11 +157,12 @@ def get_provider(spec: str, temperature: float | None = None, max_tokens: int = 
         model, _, base = model.partition("@")
         if not base:
             raise ValueError("compat spec needs a base URL: compat:model@https://host/v1")
-        return OpenAICompatible(spec, base, model, os.environ.get("SKILLEVAL_API_KEY"), temperature, max_tokens)
+        return OpenAICompatible(spec, base, model, os.environ.get("SKILLEVAL_API_KEY"), temperature, max_tokens,
+                                timeout=timeout)
     if kind not in ENDPOINTS:
         raise ValueError(f"unknown provider {kind!r}; use one of {sorted(ENDPOINTS) + ['compat', 'mock']}")
     base, env = ENDPOINTS[kind]
     key = os.environ.get(env) if env else None
     if env and not key:
         raise ValueError(f"{spec}: set {env} to use this provider")
-    return OpenAICompatible(spec, base, model, key, temperature, max_tokens)
+    return OpenAICompatible(spec, base, model, key, temperature, max_tokens, timeout=timeout)
