@@ -48,7 +48,7 @@ class Provider:
 
 class OpenAICompatible(Provider):
     def __init__(self, spec: str, base_url: str, model: str, api_key: str | None,
-                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 6,
+                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 4,
                  timeout: float = 180):
         self.spec, self.base_url, self.model = spec, base_url.rstrip("/"), model
         self.api_key, self.temperature, self.max_tokens, self.retries = api_key, temperature, max_tokens, retries
@@ -86,7 +86,8 @@ class OpenAICompatible(Provider):
                     time.sleep(min(wait, 60))
                     continue
                 body = exc.read().decode(errors="replace")[:300]
-                err = FatalProviderError if exc.code in (400, 401, 402, 403, 404) else RuntimeError
+                # 429 after all retries usually means a used-up quota: stop calling this model
+                err = FatalProviderError if exc.code in (400, 401, 402, 403, 404, 429) else RuntimeError
                 raise err(f"{self.spec}: HTTP {exc.code}: {body}") from exc
         if "choices" not in data:
             raise RuntimeError(f"{self.spec}: unexpected response: {json.dumps(data)[:200]}")
