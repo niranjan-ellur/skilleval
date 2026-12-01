@@ -7,6 +7,9 @@ Model specs look like ``provider:model``:
     openai:gpt-4.1-mini            OpenAI (uses OPENAI_API_KEY)
     ollama:llama3.1                local Ollama, OpenAI-compatible endpoint
     compat:my-model@https://host/v1  any OpenAI-compatible server (SKILLEVAL_API_KEY)
+
+Each key variable also accepts a fallback in <NAME>_BACKUP (e.g. GEMINI_API_KEY_BACKUP),
+used automatically once the primary key runs out of quota.
     mock:lexical                   deterministic offline model for tests and demos
 """
 
@@ -15,6 +18,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -47,12 +52,56 @@ class Provider:
 
 
 class OpenAICompatible(Provider):
-    def __init__(self, spec: str, base_url: str, model: str, api_key: str | None,
+    """OpenAI-compatible chat completions client.
+
+    ``api_key`` may be a list: when a key hits an auth, billing or quota error
+    (401/402/403, or 429 that persists through retries) the client switches to the
+    next key and keeps going. Later calls start from the key that last worked.
+    """
+
+    FALLBACK_CODES = (401, 402, 403, 429)
+
+    def __init__(self, spec: str, base_url: str, model: str, api_key: str | list[str] | None,
                  temperature: float | None = None, max_tokens: int = 1024, retries: int = 4,
                  timeout: float = 180):
         self.spec, self.base_url, self.model = spec, base_url.rstrip("/"), model
-        self.api_key, self.temperature, self.max_tokens, self.retries = api_key, temperature, max_tokens, retries
+        keys = api_key if isinstance(api_key, list) else [api_key]
+        self.api_keys = [k for k in keys if k] or [None]
+        self._key_idx = 0
+        self._lock = threading.Lock()
+        self.temperature, self.max_tokens, self.retries = temperature, max_tokens, retries
         self.timeout = timeout
+
+    def _post(self, payload: dict, key: str | None) -> dict:
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "User-Agent": "skilleval/0.1"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        req = urllib.request.Request(
+            f"{self.base_url}/chat/completions", data=json.dumps(payload).encode(), headers=headers
+        )
+        for attempt in range(self.retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    raw = resp.read()
+                    status = resp.status
+                try:
+                    return json.loads(raw)
+                except json.JSONDecodeError:
+                    snippet = raw[:200].decode(errors="replace") or "<empty body>"
+                    raise RuntimeError(f"{self.spec}: HTTP {status} non-JSON response from {self.base_url}: {snippet}")
+            except urllib.error.HTTPError as exc:
+                if exc.code in (429, 500, 502, 503, 504) and attempt < self.retries:
+                    wait = float(exc.headers.get("Retry-After") or min(60, 5 * 2 ** attempt))
+                    time.sleep(min(wait, 60))
+                    continue
+                body = exc.read().decode(errors="replace")[:300]
+                # 429 after all retries usually means a used-up quota
+                err = FatalProviderError if exc.code in (400, 401, 402, 403, 404, 429) else RuntimeError
+                e = err(f"{self.spec}: HTTP {exc.code}: {body}")
+                e.status = exc.code
+                raise e from exc
+        raise RuntimeError(f"{self.spec}: no response")  # pragma: no cover
 
     def complete(self, system: str, prompt: str) -> Completion:
         messages = ([{"role": "system", "content": system}] if system else []) + [
@@ -61,34 +110,22 @@ class OpenAICompatible(Provider):
         payload = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens}
         if self.temperature is not None:
             payload["temperature"] = self.temperature
-        headers = {"Content-Type": "application/json", "Accept": "application/json",
-                   "User-Agent": "skilleval/0.1"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-        req = urllib.request.Request(
-            f"{self.base_url}/chat/completions", data=json.dumps(payload).encode(), headers=headers
-        )
         start = time.monotonic()
-        for attempt in range(self.retries + 1):
+        while True:
+            idx = self._key_idx
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    raw = resp.read()
-                    status = resp.status
-                try:
-                    data = json.loads(raw)
-                except json.JSONDecodeError:
-                    snippet = raw[:200].decode(errors="replace") or "<empty body>"
-                    raise RuntimeError(f"{self.spec}: HTTP {status} non-JSON response from {self.base_url}: {snippet}")
+                data = self._post(payload, self.api_keys[idx])
                 break
-            except urllib.error.HTTPError as exc:
-                if exc.code in (429, 500, 502, 503, 504) and attempt < self.retries:
-                    wait = float(exc.headers.get("Retry-After") or min(60, 5 * 2 ** attempt))
-                    time.sleep(min(wait, 60))
-                    continue
-                body = exc.read().decode(errors="replace")[:300]
-                # 429 after all retries usually means a used-up quota: stop calling this model
-                err = FatalProviderError if exc.code in (400, 401, 402, 403, 404, 429) else RuntimeError
-                raise err(f"{self.spec}: HTTP {exc.code}: {body}") from exc
+            except FatalProviderError as exc:
+                if getattr(exc, "status", None) not in self.FALLBACK_CODES:
+                    raise
+                with self._lock:
+                    if self._key_idx == idx:  # another thread may have switched already
+                        if idx + 1 >= len(self.api_keys):
+                            raise
+                        self._key_idx = idx + 1
+                        print(f"{self.spec}: key {idx + 1} failed with HTTP {exc.status}; "
+                              f"switching to backup key {idx + 2}", file=sys.stderr)
         if "choices" not in data:
             raise RuntimeError(f"{self.spec}: unexpected response: {json.dumps(data)[:200]}")
         text = data["choices"][0]["message"].get("content") or ""
@@ -163,7 +200,8 @@ def get_provider(spec: str, temperature: float | None = None, max_tokens: int = 
     if kind not in ENDPOINTS:
         raise ValueError(f"unknown provider {kind!r}; use one of {sorted(ENDPOINTS) + ['compat', 'mock']}")
     base, env = ENDPOINTS[kind]
-    key = os.environ.get(env) if env else None
-    if env and not key:
+    keys = [os.environ.get(env), os.environ.get(f"{env}_BACKUP")] if env else []
+    keys = [k for k in keys if k]
+    if env and not keys:
         raise ValueError(f"{spec}: set {env} to use this provider")
-    return OpenAICompatible(spec, base, model, key, temperature, max_tokens, timeout=timeout)
+    return OpenAICompatible(spec, base, model, keys or None, temperature, max_tokens, timeout=timeout)

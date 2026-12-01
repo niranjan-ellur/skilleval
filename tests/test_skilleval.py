@@ -152,3 +152,42 @@ def test_billing_error_stops_further_calls(tmp_path):
     cfg = RunConfig(skill=skill, evals=load_evals(skill), models=[NoCredits()], trials=2, jobs=1)
     run(cfg, tmp_path)
     assert NoCredits.calls == 1
+
+
+def test_backup_key_fallback(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    from skilleval.providers import OpenAICompatible
+
+    seen = []
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        key = req.headers["Authorization"].split()[-1]
+        seen.append(key)
+        if key == "primary":
+            raise urllib.error.HTTPError(req.full_url, 429, "quota", {"Retry-After": "0"}, io.BytesIO(b"quota"))
+        return Resp(b'{"choices":[{"message":{"content":"ok"}}],"usage":{"total_tokens":3}}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    p = OpenAICompatible("gemini:x", "https://example.test", "x", ["primary", "backup"], retries=1)
+    assert p.complete("", "hi").text == "ok"
+    assert p.complete("", "again").text == "ok"
+    assert seen == ["primary", "primary", "backup", "backup"]
+
+
+def test_backup_env_var(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "a")
+    monkeypatch.setenv("GEMINI_API_KEY_BACKUP", "b")
+    assert get_provider("gemini:x").api_keys == ["a", "b"]

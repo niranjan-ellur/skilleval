@@ -73,6 +73,8 @@ Each run also writes `report.md` (paste it into a PR) and `report.html`.
 | `compat:my-model@https://host/v1` | Any OpenAI-compatible server (`SKILLEVAL_API_KEY`) |
 | `mock:lexical` | Deterministic offline model for tests and demos |
 
+Every key variable also accepts a fallback named `<NAME>_BACKUP` (for example `GEMINI_API_KEY_BACKUP`). When the primary key hits an auth, billing or quota error, skilleval switches to the backup and finishes the run.
+
 ## Assertions
 
 Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. Objects are graded by code:
@@ -87,7 +89,7 @@ Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. 
 
 ## In CI
 
-`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `SKILLEVAL_API_KEY_GEMINI` (a Gemini API key) or `HF_TOKEN`; the workflow uses whichever is set and prints the models your key can reach.
+`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `SKILLEVAL_API_KEY_GEMINI` (a Gemini API key) or `HF_TOKEN`. An optional `SKILLEVAL_API_KEY_GEMINI_BACKUP` takes over automatically when the first key runs out of quota; the workflow uses whichever is set and prints the models your key can reach.
 
 ## CLI
 

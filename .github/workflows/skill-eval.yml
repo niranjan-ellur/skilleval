@@ -1,6 +1,7 @@
 # Evaluate skills against real models whenever a skill changes.
 # Add ONE repository secret:
-#   SKILLEVAL_API_KEY_GEMINI  a Gemini API key (Google AI Studio), or
+#   SKILLEVAL_API_KEY_GEMINI  a Gemini API key (Google AI Studio)
+#     + optional SKILLEVAL_API_KEY_GEMINI_BACKUP, used when the first key runs out of quota, or
 #   HF_TOKEN                  a Hugging Face token with "Make calls to Inference Providers"
 name: skill-eval
 
@@ -27,14 +28,16 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GEMINI_API_KEY: ${{ secrets.SKILLEVAL_API_KEY_GEMINI }}
+      GEMINI_API_KEY_BACKUP: ${{ secrets.SKILLEVAL_API_KEY_GEMINI_BACKUP }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - name: Pick backend
         id: backend
         run: |
-          if [ -n "$GEMINI_API_KEY" ]; then
+          if [ -n "$GEMINI_API_KEY$GEMINI_API_KEY_BACKUP" ]; then
+            [ -n "$GEMINI_API_KEY_BACKUP" ] && echo "Backup Gemini key configured: used automatically if the primary runs out of quota."
             echo "Models your Gemini key can use:"
-            curl -s -H "Authorization: Bearer $GEMINI_API_KEY" \
+            curl -s -H "Authorization: Bearer ${GEMINI_API_KEY:-$GEMINI_API_KEY_BACKUP}" \
               https://generativelanguage.googleapis.com/v1beta/openai/models \
               | python3 -c "import json,sys; d=json.load(sys.stdin); print('\n'.join(sorted(m['id'] for m in d.get('data', []))) or d)" || true
             echo "models=gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite" >> "$GITHUB_OUTPUT"
