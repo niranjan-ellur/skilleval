@@ -1,0 +1,92 @@
+# skilleval
+
+**Does your Agent Skill actually help, or is it just more tokens?**
+
+`skilleval` runs the evals in a skill's `evals/evals.json` across several models and three arms, then tells you, per model, whether the *content* of your `SKILL.md` is what moves the needle.
+
+| Arm | What the model sees |
+|---|---|
+| `without_skill` | just the task |
+| `with_skill` | the task + your `SKILL.md` |
+| `placebo` | the task + unrelated text of the **same length** |
+| `old_skill` *(optional)* | the task + a previous version of the skill |
+
+It follows the eval workflow in the [Agent Skills guide](https://agentskills.io) (same `evals.json`, `iteration-N/` workspace, `grading.json`, `timing.json`, `benchmark.json`).
+
+## Quick start
+
+```bash
+pip install -e .
+
+# Offline demo, no keys needed
+skilleval run examples/skills/acme-deploy -m mock:lexical --judge mock:lexical \
+  --catalog examples/catalog --trials 2
+
+# Real models via GitHub Models (uses your GITHUB_TOKEN)
+export GITHUB_TOKEN=$(gh auth token)
+skilleval run examples/skills/acme-deploy \
+  -m github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano \
+  --judge github:openai/gpt-4.1-mini --catalog examples/catalog --trials 3
+```
+
+Output of the offline demo:
+
+```
+| Model | without_skill | with_skill | placebo | Δ vs no skill | Δ vs placebo | Catalog pick | Verdict |
+|---|---|---|---|---|---|---|---|
+| `mock:lexical` | 0% | 40% | 0% | +40 pts | +40 pts | 100% | skill content helps |
+```
+
+Each run also writes `report.md` (paste it into a PR) and `report.html`.
+
+## Reading the verdict
+
+| Pattern | Meaning |
+|---|---|
+| with_skill > placebo ≈ without_skill | **Skill content helps** |
+| with_skill ≈ placebo > without_skill | The gain comes from extra context, not your instructions |
+| placebo < without_skill | The model is distracted by irrelevant context, so tighten your description so the skill only triggers when relevant |
+| with_skill < without_skill | **The skill hurts on this model**. Treat it as a finding, not noise |
+
+## Models
+
+| Spec | Backend |
+|---|---|
+| `github:openai/gpt-4.1-mini` | [GitHub Models](https://github.com/marketplace/models) (`GITHUB_TOKEN`) |
+| `openai:gpt-4.1-mini` | OpenAI (`OPENAI_API_KEY`) |
+| `ollama:llama3.1` | Local Ollama |
+| `compat:my-model@https://host/v1` | Any OpenAI-compatible server (`SKILLEVAL_API_KEY`) |
+| `mock:lexical` | Deterministic offline model for tests and demos |
+
+## Assertions
+
+Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. Objects are graded by code:
+
+```json
+{"type": "contains", "value": "8443", "text": "Names port 8443"}
+{"type": "regex", "value": "release/\\d{4}\\.\\d{2}"}
+{"type": "exact", "value": "12"}
+{"type": "not_contains", "value": "port 80"}
+{"type": "contains_all", "value": ["helm rollback", "#acme-incidents"]}
+```
+
+## In CI
+
+`.github/workflows/skill-eval.yml` runs the evals on GitHub Models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`). It needs only `permissions: models: read`.
+
+## CLI
+
+```
+skilleval run SKILL_DIR -m MODELS [--judge MODEL] [--arms without_skill,with_skill,placebo,old_skill]
+              [--trials N] [--catalog DIR] [--placebo FILE] [--baseline-skill DIR]
+              [--workspace DIR] [--jobs N] [--fail-under DELTA]
+skilleval report WORKSPACE/iteration-N
+```
+
+## Scope
+
+skilleval measures the effect of skill *content in context*. It loads `SKILL.md` into the system prompt, so it does not exercise tool use, scripts, or file outputs inside a full agent loop. Use it for fast, cheap, repeatable signals, and pair it with agent-level runs for file-producing skills.
+
+## License
+
+MIT

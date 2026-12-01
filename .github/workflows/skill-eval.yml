@@ -1,0 +1,46 @@
+# Evaluate skills against real models on GitHub Models whenever a skill changes.
+# Uses the built-in GITHUB_TOKEN; no API keys needed.
+name: skill-eval
+
+on:
+  pull_request:
+    paths: ["examples/skills/**"]
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Comma-separated model specs
+        default: github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano
+      trials:
+        description: Trials per eval/model/arm
+        default: "2"
+
+permissions:
+  contents: read
+  models: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Run skilleval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          skilleval run examples/skills/acme-deploy \
+            -m "${{ inputs.models || 'github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano' }}" \
+            --judge github:openai/gpt-4.1-mini \
+            --catalog examples/catalog \
+            --trials "${{ inputs.trials || '2' }}" \
+            --jobs 2 \
+            --workspace eval-workspace \
+            --fail-under 0.0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skilleval-workspace
+          path: eval-workspace

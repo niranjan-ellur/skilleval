@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skilleval"
+version = "0.1.0"
+description = "Measure whether an Agent Skill (SKILL.md) actually helps: with/without/placebo arms, per-model deltas, catalog selection tests."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Niranjan Ellur" }]
+dependencies = ["pyyaml>=6"]
+keywords = ["agent-skills", "skill.md", "llm", "evals", "agents"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+skilleval = "skilleval.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+skilleval = ["placebo/*.md"]

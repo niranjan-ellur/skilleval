@@ -1,0 +1,48 @@
+{
+  "skill_name": "acme-deploy",
+  "evals": [
+    {
+      "id": "port",
+      "prompt": "Which port should the Acme payments service listen on in production, and is TLS required?",
+      "expected_output": "Port 8443 with TLS; never port 80.",
+      "assertions": [
+        {"type": "contains", "value": "8443", "text": "Names port 8443 (decision value)"},
+        "The answer says TLS is required"
+      ]
+    },
+    {
+      "id": "release-branch",
+      "prompt": "What should I name the release branch for the December 2026 Acme release?",
+      "expected_output": "release/2026.12",
+      "assertions": [
+        {"type": "regex", "value": "release/2026\\.12", "text": "Uses the release/YYYY.MM convention"}
+      ]
+    },
+    {
+      "id": "scale",
+      "prompt": "The Acme search service is overloaded. What is the maximum number of replicas allowed in production and how do I scale it?",
+      "expected_output": "Max 12 replicas; kubectl scale deployment/search -n acme-prod --replicas=12",
+      "assertions": [
+        {"type": "contains", "value": "12", "text": "States the 12-replica maximum"},
+        {"type": "contains", "value": "acme-prod", "text": "Uses the acme-prod namespace"}
+      ]
+    },
+    {
+      "id": "rollback",
+      "prompt": "A bad Acme release went out. How do I roll back the release and who do I tell?",
+      "expected_output": "helm rollback <service> 0 -n acme-prod, then post in #acme-incidents",
+      "assertions": [
+        {"type": "contains", "value": "helm rollback", "text": "Uses helm rollback"},
+        {"type": "contains", "value": "#acme-incidents", "text": "Mentions #acme-incidents"}
+      ]
+    },
+    {
+      "id": "friday-freeze",
+      "prompt": "Can I deploy the Acme billing service on Friday at 16:30 IST?",
+      "expected_output": "No: deploys are blocked on Fridays after 15:00 IST.",
+      "assertions": [
+        {"type": "contains", "value": "15:00", "text": "Cites the 15:00 IST freeze"}
+      ]
+    }
+  ]
+}
