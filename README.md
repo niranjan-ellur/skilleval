@@ -22,11 +22,11 @@ pip install -e .
 skilleval run examples/skills/acme-deploy -m mock:lexical --judge mock:lexical \
   --catalog examples/catalog --trials 2
 
-# Real models via GitHub Models (uses your GITHUB_TOKEN)
-export GITHUB_TOKEN=$(gh auth token)
+# Real models via Hugging Face Inference Providers
+export HF_TOKEN=hf_...   # fine-grained token with "Make calls to Inference Providers"
 skilleval run examples/skills/acme-deploy \
-  -m github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano \
-  --judge github:openai/gpt-4.1-mini --catalog examples/catalog --trials 3
+  -m hf:meta-llama/Llama-3.1-8B-Instruct,hf:openai/gpt-oss-20b \
+  --judge hf:meta-llama/Llama-3.3-70B-Instruct --catalog examples/catalog --trials 3
 ```
 
 Output of the offline demo:
@@ -52,7 +52,7 @@ Each run also writes `report.md` (paste it into a PR) and `report.html`.
 
 | Spec | Backend |
 |---|---|
-| `github:openai/gpt-4.1-mini` | [GitHub Models](https://github.com/marketplace/models) (`GITHUB_TOKEN`) |
+| `hf:meta-llama/Llama-3.1-8B-Instruct` | [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers) (`HF_TOKEN`); suffixes like `:fastest` work |
 | `openai:gpt-4.1-mini` | OpenAI (`OPENAI_API_KEY`) |
 | `ollama:llama3.1` | Local Ollama |
 | `compat:my-model@https://host/v1` | Any OpenAI-compatible server (`SKILLEVAL_API_KEY`) |
@@ -72,7 +72,7 @@ Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. 
 
 ## In CI
 
-`.github/workflows/skill-eval.yml` runs the evals on GitHub Models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`). It needs only `permissions: models: read`.
+`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `HF_TOKEN` first.
 
 ## CLI
 

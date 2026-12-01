@@ -80,7 +80,9 @@ def test_llm_judge_parsing_and_ungraded():
 
 def test_provider_specs(monkeypatch):
     assert isinstance(get_provider("mock:lexical"), MockLexical)
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    with pytest.raises(ValueError):
+        get_provider("hf:meta-llama/Llama-3.1-8B-Instruct")
     with pytest.raises(ValueError):
         get_provider("github:openai/gpt-4.1-mini")
     with pytest.raises(ValueError):
@@ -118,3 +120,18 @@ def test_cli_fail_under(tmp_path, capsys):
     assert rc == 0
     assert "acme-deploy" in capsys.readouterr().out
     assert (tmp_path / "iteration-2" / "report.html").is_file()
+
+
+class Broken(Provider):
+    spec = "broken:x"
+
+    def complete(self, system, prompt):
+        raise RuntimeError("boom")
+
+
+def test_all_calls_failing_exits_nonzero(tmp_path, monkeypatch):
+    import skilleval.cli as cli
+    monkeypatch.setattr(cli, "get_provider", lambda *a, **k: Broken())
+    rc = main(["run", str(SKILL), "-m", "broken:x", "--workspace", str(tmp_path), "-q"])
+    assert rc == 1
+    assert "failed" in (tmp_path / "iteration-1" / "report.md").read_text()

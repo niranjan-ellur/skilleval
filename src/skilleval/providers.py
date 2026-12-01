@@ -2,7 +2,7 @@
 
 Model specs look like ``provider:model``:
 
-    github:openai/gpt-4.1-mini     GitHub Models (uses GITHUB_TOKEN)
+    hf:meta-llama/Llama-3.1-8B-Instruct   Hugging Face Inference Providers (uses HF_TOKEN)
     openai:gpt-4.1-mini            OpenAI (uses OPENAI_API_KEY)
     ollama:llama3.1                local Ollama, OpenAI-compatible endpoint
     compat:my-model@https://host/v1  any OpenAI-compatible server (SKILLEVAL_API_KEY)
@@ -20,7 +20,7 @@ import urllib.request
 from dataclasses import dataclass
 
 ENDPOINTS = {
-    "github": ("https://models.github.ai/inference", "GITHUB_TOKEN"),
+    "hf": ("https://router.huggingface.co/v1", "HF_TOKEN"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
     "ollama": ("http://localhost:11434/v1", None),
 }
@@ -53,7 +53,8 @@ class OpenAICompatible(Provider):
         payload = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens}
         if self.temperature is not None:
             payload["temperature"] = self.temperature
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "User-Agent": "skilleval/0.1"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         req = urllib.request.Request(
@@ -63,7 +64,13 @@ class OpenAICompatible(Provider):
         for attempt in range(self.retries + 1):
             try:
                 with urllib.request.urlopen(req, timeout=120) as resp:
-                    data = json.loads(resp.read())
+                    raw = resp.read()
+                    status = resp.status
+                try:
+                    data = json.loads(raw)
+                except json.JSONDecodeError:
+                    snippet = raw[:200].decode(errors="replace") or "<empty body>"
+                    raise RuntimeError(f"{self.spec}: HTTP {status} non-JSON response from {self.base_url}: {snippet}")
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code in (429, 500, 502, 503, 504) and attempt < self.retries:
@@ -72,6 +79,8 @@ class OpenAICompatible(Provider):
                     continue
                 body = exc.read().decode(errors="replace")[:300]
                 raise RuntimeError(f"{self.spec}: HTTP {exc.code}: {body}") from exc
+        if "choices" not in data:
+            raise RuntimeError(f"{self.spec}: unexpected response: {json.dumps(data)[:200]}")
         text = data["choices"][0]["message"].get("content") or ""
         tokens = (data.get("usage") or {}).get("total_tokens") or 0
         return Completion(text, int(tokens), int((time.monotonic() - start) * 1000))
@@ -131,7 +140,7 @@ class MockLexical(Provider):
 def get_provider(spec: str, temperature: float | None = None, max_tokens: int = 1024) -> Provider:
     kind, sep, model = spec.partition(":")
     if not sep or not model:
-        raise ValueError(f"bad model spec {spec!r}; expected provider:model, e.g. github:openai/gpt-4.1-mini")
+        raise ValueError(f"bad model spec {spec!r}; expected provider:model, e.g. hf:meta-llama/Llama-3.1-8B-Instruct")
     if kind == "mock":
         return MockLexical(spec)
     if kind == "compat":

@@ -37,6 +37,9 @@ def to_markdown(bench: dict) -> str:
             + f" | {_pct(cat['accuracy']) if cat else '–'}"
             + f" | {m['verdict']} |"
         )
+    errs = sum(arm["errors"] for m in bench["models"].values() for arm in m["arms"].values())
+    if errs:
+        lines += ["", f"> ⚠️ {errs} model call(s) failed and were excluded. See `runs.json` for details."]
     lines += ["", "<details><summary>Token cost (mean per run)</summary>", "",
               "| Model | " + " | ".join(arms) + " |", "|---|" + "---|" * len(arms)]
     for model, m in bench["models"].items():

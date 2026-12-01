@@ -1,5 +1,6 @@
-# Evaluate skills against real models on GitHub Models whenever a skill changes.
-# Uses the built-in GITHUB_TOKEN; no API keys needed.
+# Evaluate skills against real models whenever a skill changes.
+# Uses Hugging Face Inference Providers: add a repo secret HF_TOKEN
+# (fine-grained token with "Make calls to Inference Providers").
 name: skill-eval
 
 on:
@@ -9,31 +10,39 @@ on:
     inputs:
       models:
         description: Comma-separated model specs
-        default: github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano
+        default: hf:meta-llama/Llama-3.1-8B-Instruct,hf:openai/gpt-oss-20b
+      judge:
+        description: Judge model for plain-text assertions
+        default: hf:meta-llama/Llama-3.3-70B-Instruct
       trials:
         description: Trials per eval/model/arm
         default: "2"
 
 permissions:
   contents: read
-  models: read
 
 jobs:
   eval:
     runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
+      - name: Check HF_TOKEN secret
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Add a repository secret named HF_TOKEN (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e .
       - name: Run skilleval
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           skilleval run examples/skills/acme-deploy \
-            -m "${{ inputs.models || 'github:openai/gpt-4.1-mini,github:openai/gpt-4.1-nano' }}" \
-            --judge github:openai/gpt-4.1-mini \
+            -m "${{ inputs.models || 'hf:meta-llama/Llama-3.1-8B-Instruct,hf:openai/gpt-oss-20b' }}" \
+            --judge "${{ inputs.judge || 'hf:meta-llama/Llama-3.3-70B-Instruct' }}" \
             --catalog examples/catalog \
             --trials "${{ inputs.trials || '2' }}" \
             --jobs 2 \

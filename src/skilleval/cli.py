@@ -47,6 +47,16 @@ def cmd_run(a: argparse.Namespace) -> int:
             fh.write(summary + "\n")
     print(f"\nWorkspace: {iteration}\nReports:   {md}\n           {page}", file=sys.stderr)
 
+    runs = [arm for m in bench["models"].values() for arm in m["arms"].values()]
+    errors = sum(arm["errors"] for arm in runs)
+    graded = sum(arm["pass_rate"]["n"] for arm in runs)
+    if errors:
+        print(f"WARNING: {errors} model call(s) failed; see runs.json in {iteration}", file=sys.stderr)
+    if graded == 0:
+        print("FAIL: no run produced a graded result (all model calls failed or no assertions were graded)",
+              file=sys.stderr)
+        return 1
+
     if a.fail_under is not None:
         bad = [m for m, e in bench["models"].items()
                if (e["delta"].get("with_skill_vs_without_skill") or {}).get("pass_rate") is not None
@@ -72,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="run evals for a skill")
     r.add_argument("skill", help="skill directory containing SKILL.md")
     r.add_argument("-m", "--models", required=True,
-                   help="comma-separated model specs, e.g. github:openai/gpt-4.1-mini,mock:lexical")
+                   help="comma-separated model specs, e.g. hf:meta-llama/Llama-3.1-8B-Instruct,mock:lexical")
     r.add_argument("--evals", help="evals.json (default: <skill>/evals/evals.json)")
     r.add_argument("--arms", default=",".join(ARMS), help=f"comma-separated arms (default {','.join(ARMS)}; also old_skill)")
     r.add_argument("--trials", type=int, default=1, help="runs per eval/model/arm (default 1)")
