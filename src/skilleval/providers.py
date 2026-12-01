@@ -48,7 +48,7 @@ class Provider:
 
 class OpenAICompatible(Provider):
     def __init__(self, spec: str, base_url: str, model: str, api_key: str | None,
-                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 4,
+                 temperature: float | None = None, max_tokens: int = 1024, retries: int = 6,
                  timeout: float = 180):
         self.spec, self.base_url, self.model = spec, base_url.rstrip("/"), model
         self.api_key, self.temperature, self.max_tokens, self.retries = api_key, temperature, max_tokens, retries
@@ -82,7 +82,7 @@ class OpenAICompatible(Provider):
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code in (429, 500, 502, 503, 504) and attempt < self.retries:
-                    wait = float(exc.headers.get("Retry-After") or 2 ** attempt)
+                    wait = float(exc.headers.get("Retry-After") or min(60, 5 * 2 ** attempt))
                     time.sleep(min(wait, 60))
                     continue
                 body = exc.read().decode(errors="replace")[:300]
