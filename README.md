@@ -89,7 +89,7 @@ Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. 
 
 ## In CI
 
-`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `SKILLEVAL_API_KEY_GEMINI` (a Gemini API key) or `HF_TOKEN`. An optional `SKILLEVAL_API_KEY_GEMINI_BACKUP` takes over automatically when the first key runs out of quota; the workflow uses whichever is set and prints the models your key can reach.
+`.github/workflows/skill-eval.yml` runs the evals on Gemini or Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `SKILLEVAL_API_KEY_GEMINI` (a Gemini API key) or `HF_TOKEN`. An optional `SKILLEVAL_API_KEY_GEMINI_BACKUP` takes over automatically when the first key runs out of quota; the workflow uses whichever is set and prints the models your key can reach.
 
 ## CLI
 
