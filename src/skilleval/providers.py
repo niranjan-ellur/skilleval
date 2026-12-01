@@ -3,7 +3,7 @@
 Model specs look like ``provider:model``:
 
     hf:meta-llama/Llama-3.1-8B-Instruct   Hugging Face Inference Providers (uses HF_TOKEN)
-    gemini:gemini-3-flash          Google Gemini API, OpenAI-compatible (uses GEMINI_API_KEY)
+    gemini:gemini-3.8-flash         Google Gemini API, OpenAI-compatible (uses GEMINI_API_KEY)
     openai:gpt-4.1-mini            OpenAI (uses OPENAI_API_KEY)
     ollama:llama3.1                local Ollama, OpenAI-compatible endpoint
     compat:my-model@https://host/v1  any OpenAI-compatible server (SKILLEVAL_API_KEY)
