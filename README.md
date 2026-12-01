@@ -29,6 +29,17 @@ skilleval run examples/skills/acme-deploy \
   --judge hf:meta-llama/Llama-3.3-70B-Instruct --catalog examples/catalog --trials 3
 ```
 
+Real run on Gemini (5 evals × 2 trials, judge `gemini-3.1-flash-lite`, Dec 2026):
+
+```
+| Model | without_skill | with_skill | placebo | Δ vs no skill | Δ vs placebo | Catalog pick | Verdict |
+|---|---|---|---|---|---|---|---|
+| `gemini:gemini-3.5-flash` | 50% | 100% | 67% | +50 pts | +33 pts | 100% | skill content helps |
+| `gemini:gemini-3.1-flash-lite` | 25% | 100% | 0% | +75 pts | +100 pts | 100% | skill content helps; model is distracted by irrelevant context |
+```
+
+On `gemini-3.5-flash` the skill also halved mean tokens per run (1060 → 526): the model stopped hedging and answered with the convention.
+
 Output of the offline demo:
 
 ```
