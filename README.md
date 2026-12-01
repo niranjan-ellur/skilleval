@@ -53,6 +53,7 @@ Each run also writes `report.md` (paste it into a PR) and `report.html`.
 | Spec | Backend |
 |---|---|
 | `hf:meta-llama/Llama-3.1-8B-Instruct` | [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers) (`HF_TOKEN`); suffixes like `:fastest` work |
+| `gemini:<model>` | Google Gemini API, OpenAI-compatible endpoint (`GEMINI_API_KEY`) |
 | `openai:gpt-4.1-mini` | OpenAI (`OPENAI_API_KEY`) |
 | `ollama:llama3.1` | Local Ollama |
 | `compat:my-model@https://host/v1` | Any OpenAI-compatible server (`SKILLEVAL_API_KEY`) |
@@ -72,7 +73,7 @@ Plain strings (as in the Agent Skills guide) are graded by the `--judge` model. 
 
 ## In CI
 
-`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `HF_TOKEN` first.
+`.github/workflows/skill-eval.yml` runs the evals on Hugging Face models whenever a skill changes, writes the table to the job summary, and fails if the skill makes any model worse (`--fail-under 0.0`) or if every model call fails. Add a repository secret `SKILLEVAL_API_KEY_GEMINI` (a Gemini API key) or `HF_TOKEN`; the workflow uses whichever is set and prints the models your key can reach.
 
 ## CLI
 

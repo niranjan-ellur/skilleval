@@ -3,6 +3,7 @@
 Model specs look like ``provider:model``:
 
     hf:meta-llama/Llama-3.1-8B-Instruct   Hugging Face Inference Providers (uses HF_TOKEN)
+    gemini:gemini-3-flash          Google Gemini API, OpenAI-compatible (uses GEMINI_API_KEY)
     openai:gpt-4.1-mini            OpenAI (uses OPENAI_API_KEY)
     ollama:llama3.1                local Ollama, OpenAI-compatible endpoint
     compat:my-model@https://host/v1  any OpenAI-compatible server (SKILLEVAL_API_KEY)
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 
 ENDPOINTS = {
     "hf": ("https://router.huggingface.co/v1", "HF_TOKEN"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
     "ollama": ("http://localhost:11434/v1", None),
 }
@@ -34,7 +36,7 @@ class Completion:
 
 
 class FatalProviderError(RuntimeError):
-    """Auth or billing failure: retrying other calls on this model is pointless."""
+    """Auth, billing, bad-request or unknown-model failure: retrying this model is pointless."""
 
 
 class Provider:
@@ -82,7 +84,7 @@ class OpenAICompatible(Provider):
                     time.sleep(min(wait, 60))
                     continue
                 body = exc.read().decode(errors="replace")[:300]
-                err = FatalProviderError if exc.code in (401, 402, 403) else RuntimeError
+                err = FatalProviderError if exc.code in (400, 401, 402, 403, 404) else RuntimeError
                 raise err(f"{self.spec}: HTTP {exc.code}: {body}") from exc
         if "choices" not in data:
             raise RuntimeError(f"{self.spec}: unexpected response: {json.dumps(data)[:200]}")
